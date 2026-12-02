@@ -132,22 +132,22 @@ def test_search_card_falls_back_when_rendering_fails(tmp_path, monkeypatch):
     assert reply["components"][1]["type"] == 17
 
 
-def test_render_fallback_and_slot_retry(tmp_path, monkeypatch):
+def test_send_failure_keeps_slot_due(tmp_path, monkeypatch):
     store = Store(tmp_path / "test.db")
     picks = [group(1, price_str="800원", shop="시험몰")]
     monkeypatch.setattr(main.ranking, "top", Mock(return_value=picks))
-    monkeypatch.setattr(main.deal_card, "render", Mock(side_effect=OSError("font failed")))
-    send = Mock()
+    send = Mock(side_effect=OSError("send failed"))
     monkeypatch.setattr(main, "post_board", send)
     now = datetime(2026, 11, 21, 12, tzinfo=KST)
     due = main.due_boards(store, now)
     assert [board for board, key in due] == ["hot", "game", "digital", "food"]
     [(board, key)] = [(b, k) for b, k in due if b == "game"]
-    assert main.post(store, board, False, key) is False
+    with pytest.raises(OSError, match="send failed"):
+        main.post(store, board, False, key)
     assert store.get_meta(key) is None and not store.posted_keys(board)
     assert (board, key) in main.due_boards(store, now)
     assert [b for b, _ in main.due_boards(store, now.replace(hour=21))] == ["hot"]
-    send.assert_not_called()
+    send.assert_called_once()
 
 
 def test_board_state_rolls_back_atomically(tmp_path, monkeypatch):
@@ -167,5 +167,5 @@ def test_dry_run_posts_nothing_and_keeps_slot_due(tmp_path, monkeypatch, capsys)
     monkeypatch.setattr(main.ranking, "top", Mock(return_value=[group(1)]))
     monkeypatch.setattr(notifier, "send_message", Mock(side_effect=AssertionError("unexpected send")))
     assert main.post(store, "food", True, "slot")
-    assert "attachment://deals.png" in capsys.readouterr().out
+    assert "식품 핫딜" in capsys.readouterr().out
     assert store.get_meta("slot") is None and not store.posted_keys("food")

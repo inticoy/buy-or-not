@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from . import board, deal_card, matcher, mentions, ranking, sources, voice
-from .notifier import CHANNEL_ID, THREAD_ID, scheduled_message, post_alert, post_board, send_message
+from .notifier import CHANNEL_ID, THREAD_ID, scheduled_board, post_alert, post_board, send_message
 from .store import KST, Store
 from . import monitoring
 
@@ -85,17 +85,8 @@ def post(store: Store, board_id: str, dry_run: bool, slot_key: str | None = None
     if not picks:
         logger.warning("%s — 올릴 딜 없음", cfg["name"])
         return False
-    rows = [deal_card.row(group) for group in picks]
-    when = "저녁" if now.hour >= 18 else "점심" if now.hour >= 11 else "오늘"
-    date = deal_card.date_label(now, when)
-    theme = "night" if board_id == "hot" and when == "저녁" else {"food": "food", "game": "game", "digital": "it"}.get(board_id, "day")
-    try:
-        png = deal_card.render(cfg["name"], date, rows, theme)
-    except Exception:
-        logger.exception("카드 렌더링 실패 — 이번 슬롯은 글을 올리지 않음")
-        return False
-    message = scheduled_message(cfg["name"], date, rows, True)
-    post_board(message, dry_run, png)
+    message = scheduled_board(cfg["name"], now, picks)
+    post_board(message, dry_run)
     if not dry_run:
         with store.transaction():
             if slot_key:

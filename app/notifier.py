@@ -99,6 +99,30 @@ def scheduled_message(name, date, rows, has_image):
             ]}
 
 
+def scheduled_board(name, now, groups):
+    """정기 핫딜을 상품별 썸네일과 원문 링크로 표시한다."""
+    icons = {"인기": "🔥", "게임": "🎮", "IT": "💻", "식품": "🍜"}
+    date = f"{now:%Y.%m.%d.} {DAYS_KO[now.weekday()]} {now:%H:%M} 기준"
+    items = [{"type": 10, "content": f"## {icons.get(name, '🔥')} {name} 핫딜\n-# {date}"}]
+    for i, group in enumerate(groups, 1):
+        if i > 1:
+            items.append({"type": 14, "divider": True, "spacing": 1})
+        row = deal_card.row(group)
+        title = _title(row.title).replace("\n", " ")
+        price = f"**{row.price}**" if row.price else ""
+        detail = f"\n{row.detail}" if row.detail else ""
+        shop = row.shop or "판매처 미확인"
+        url = quote(row.url, safe=":/?&=%#+,;@~!$'()*[]")
+        content = f"### {i}\\. {title}{detail}"
+        if price:
+            content += f"\n{price}"
+        content += f"\n{shop} [보러가기 ↗]({url})"
+        items.append({"type": 9, "components": [{"type": 10, "content": content}],
+                      "accessory": {"type": 11, "media": {"url": _media(row.image)}}})
+    return {"flags": 32768, "allowed_mentions": {"parse": []},
+            "components": [{"type": 17, "components": items}]}
+
+
 def search_message(query: str, rows: list, ai: bool) -> dict:
     """검색 답. 목록과 같은 이미지 카드이고, 제목은 검색어다."""
     note = f"최근 3일 · {len(rows)}개" + (" · AI가 고름" if ai else "")

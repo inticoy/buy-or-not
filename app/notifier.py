@@ -99,6 +99,29 @@ def scheduled_message(name, date, rows, has_image):
             ]}
 
 
+def _deal_section(group, rank=None):
+    row = deal_card.row(group)
+    title = _title(row.title).replace("\n", " ")
+    price = f"**{row.price}**" if row.price else ""
+    detail = " ".join(row.detail.split())
+    shop = row.shop or "판매처 미확인"
+    price_line = "  ".join(part for part in (detail, price) if part)
+    prefix = f"{rank}\\. " if rank is not None else ""
+    content = f"### {prefix}{title}"
+    if price_line:
+        content += f"\n{price_line}"
+    content += f"\n{shop}"
+    product_url = group["head"].get("product_url") or ""
+    if product_url.startswith(("https://", "http://")):
+        url = quote(product_url, safe=":/?&=%#+,;@~!$'*[]")
+        content += f" [상품 보기 ↗]({url})"
+    if row.url.startswith(("https://", "http://")):
+        url = quote(row.url, safe=":/?&=%#+,;@~!$'*[]")
+        content += f" [설명 보기 ↗]({url})"
+    return {"type": 9, "components": [{"type": 10, "content": content}],
+            "accessory": {"type": 11, "media": {"url": _media(row.image)}}}
+
+
 def scheduled_board(name, now, groups):
     """정기 핫딜을 상품별 썸네일과 원문 링크로 표시한다."""
     icons = {"인기": "🔥", "게임": "🎮", "IT": "💻", "식품": "🍜"}
@@ -107,19 +130,7 @@ def scheduled_board(name, now, groups):
     for i, group in enumerate(groups, 1):
         if i > 1:
             items.append({"type": 14, "divider": True, "spacing": 1})
-        row = deal_card.row(group)
-        title = _title(row.title).replace("\n", " ")
-        price = f"**{row.price}**" if row.price else ""
-        detail = " ".join(row.detail.split())
-        shop = row.shop or "판매처 미확인"
-        url = quote(row.url, safe=":/?&=%#+,;@~!$'()*[]")
-        content = f"### {i}\\. {title}"
-        price_line = "  ".join(part for part in (detail, price) if part)
-        if price_line:
-            content += f"\n{price_line}"
-        content += f"\n{shop} [보러가기 ↗]({url})"
-        items.append({"type": 9, "components": [{"type": 10, "content": content}],
-                      "accessory": {"type": 11, "media": {"url": _media(row.image)}}})
+        items.append(_deal_section(group, i))
     return {"flags": 32768, "allowed_mentions": {"parse": []},
             "components": [{"type": 17, "components": items}]}
 
@@ -240,32 +251,17 @@ def send_message(channel_id: str, message: dict, reply_to: str | None = None,
     return resp.json()["id"]
 
 
-def _alert_theme(deal: dict) -> str:
-    category = str(deal.get("category") or "").lower()
-    if category in {"food", "식품", "음식"}:
-        return "food"
-    if category in {"game", "게임"}:
-        return "game"
-    if category in {"digital", "it", "디지털"}:
-        return "it"
-    return "day"
-
-
 def _alert_card(hits: list, deal: dict, mention: bool) -> dict:
     owners = list(dict.fromkeys(h["owner_id"] for h in hits))
-    item = deal_card.row({"head": deal})
-    png = deal_card.render_personal(item, _alert_theme(deal))
-    buttons = [_link_button("보러 가기", deal.get("product_url") or deal["url"])]
-    if deal.get("product_url"):
-        buttons.append(_link_button("원문 보기", deal["url"]))
+    recipients = [o for o in owners if people.is_discord(o)] if mention else []
+    components = []
+    if recipients:
+        components.append({"type": 10, "content": " ".join(f"<@{owner}>" for owner in recipients)})
+    components.append({"type": 17, "components": [_deal_section({"head": deal})]})
     return {
         "flags": 32768,
-        "components": [
-            {"type": 12, "items": [{"media": {"url": "attachment://alert.png"}}]},
-            {"type": 1, "components": buttons},
-        ],
-        "allowed_mentions": {"users": [o for o in owners if people.is_discord(o)] if mention else []},
-        "_png": png,
+        "components": components,
+        "allowed_mentions": {"parse": [], "users": recipients},
     }
 
 

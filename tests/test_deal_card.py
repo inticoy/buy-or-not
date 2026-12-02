@@ -87,16 +87,31 @@ def test_image_first_multipart_links_and_silent_send(monkeypatch):
     assert [button["label"] for button in links["components"]] == ["1", "2", "3", "4", "5"]
 
 
-def test_personal_alert_is_the_image_card(monkeypatch):
-    monkeypatch.setattr(deal_card, "render_personal", Mock(return_value=b"png"))
+def test_personal_alert_uses_product_and_source_links():
     deal = {"title": "프로 마우스", "url": "https://example.com/1", "product_url": "https://shop.example/1",
             "price_str": "1,000원", "category": "식품"}
     alert = notifier.build_alert([{"owner_id": "1", "want": "단백질", "reason": "맞아요"}], deal, mention=False)
-    assert alert["_png"] == b"png"
-    gallery, links = alert["components"]
-    assert gallery["items"][0]["media"] == {"url": "attachment://alert.png"}
-    assert [button["label"] for button in links["components"]] == ["보러 가기", "원문 보기"]
-    assert deal_card.render_personal.call_args.args[1] == "food"
+    section = alert["components"][0]["components"][0]
+    content = section["components"][0]["content"]
+    assert "[상품 보기 ↗](https://shop.example/1)" in content
+    assert "[설명 보기 ↗](https://example.com/1)" in content
+    assert section["accessory"]["media"]["url"] == notifier.PLACEHOLDER_IMG
+    assert "_png" not in alert
+
+
+def test_deal_without_product_url_uses_only_source_link():
+    deal = {"title": "과거 상품", "url": "https://example.com/1", "price_str": "1,000원"}
+    section = notifier._deal_section({"head": deal}, 1)
+    content = section["components"][0]["content"]
+    assert "상품 보기" not in content
+    assert "[설명 보기 ↗](https://example.com/1)" in content
+
+
+def test_blocked_dm_fallback_mentions_only_recipient():
+    deal = {"title": "상품", "url": "https://example.com/1"}
+    alert = notifier.build_alert([{"owner_id": "123", "want": "상품"}], deal)
+    assert alert["components"][0]["content"] == "<@123>"
+    assert alert["allowed_mentions"] == {"parse": [], "users": ["123"]}
 
 
 def test_search_reply_uses_the_image_card(tmp_path, monkeypatch):

@@ -110,12 +110,13 @@ def scheduled_board(name, now, groups):
         row = deal_card.row(group)
         title = _title(row.title).replace("\n", " ")
         price = f"**{row.price}**" if row.price else ""
-        detail = f"\n{row.detail}" if row.detail else ""
+        detail = " ".join(row.detail.split())
         shop = row.shop or "판매처 미확인"
         url = quote(row.url, safe=":/?&=%#+,;@~!$'()*[]")
-        content = f"### {i}\\. {title}{detail}"
-        if price:
-            content += f"\n{price}"
+        content = f"### {i}\\. {title}"
+        price_line = "  ".join(part for part in (detail, price) if part)
+        if price_line:
+            content += f"\n{price_line}"
         content += f"\n{shop} [보러가기 ↗]({url})"
         items.append({"type": 9, "components": [{"type": 10, "content": content}],
                       "accessory": {"type": 11, "media": {"url": _media(row.image)}}})
